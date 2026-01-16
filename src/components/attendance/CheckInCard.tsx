@@ -1,0 +1,124 @@
+import { Clock, MapPin, LogIn, LogOut } from 'lucide-react';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { useAttendance } from '@/hooks/useAttendance';
+import { useAuth } from '@/contexts/AuthContext';
+import { format } from 'date-fns';
+
+export function CheckInCard() {
+  const { profile } = useAuth();
+  const { 
+    todayAttendance, 
+    isLoading, 
+    isChecking, 
+    isCheckedIn, 
+    isCheckedOut, 
+    checkIn, 
+    checkOut 
+  } = useAttendance();
+
+  const formatTime = (timeString: string) => {
+    return format(new Date(timeString), 'hh:mm a');
+  };
+
+  const getStatusBadge = () => {
+    if (!todayAttendance) return null;
+    
+    if (todayAttendance.status === 'late') {
+      return <Badge variant="destructive">Late</Badge>;
+    }
+    return <Badge className="bg-success text-success-foreground">Present</Badge>;
+  };
+
+  if (isLoading) {
+    return (
+      <Card className="w-full">
+        <CardContent className="flex items-center justify-center py-12">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card className="w-full">
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <Clock className="h-5 w-5 text-primary" />
+              Today's Attendance
+            </CardTitle>
+            <CardDescription>
+              {profile?.shift_start && profile?.shift_end && (
+                <span>Shift: {profile.shift_start} - {profile.shift_end}</span>
+              )}
+            </CardDescription>
+          </div>
+          {getStatusBadge()}
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        {/* Check In/Out Button */}
+        <div className="flex justify-center">
+          {isCheckedOut ? (
+            <div className="text-center">
+              <div className="w-32 h-32 rounded-full bg-muted flex items-center justify-center mb-4 mx-auto">
+                <LogOut className="h-12 w-12 text-muted-foreground" />
+              </div>
+              <p className="text-muted-foreground">You've completed your day!</p>
+            </div>
+          ) : isCheckedIn ? (
+            <Button
+              size="lg"
+              variant="destructive"
+              className="w-32 h-32 rounded-full text-lg font-semibold flex flex-col gap-2"
+              onClick={checkOut}
+              disabled={isChecking}
+            >
+              <LogOut className="h-8 w-8" />
+              {isChecking ? 'Processing...' : 'Check Out'}
+            </Button>
+          ) : (
+            <Button
+              size="lg"
+              className="w-32 h-32 rounded-full text-lg font-semibold flex flex-col gap-2 bg-primary hover:bg-primary/90"
+              onClick={checkIn}
+              disabled={isChecking}
+            >
+              <LogIn className="h-8 w-8" />
+              {isChecking ? 'Processing...' : 'Check In'}
+            </Button>
+          )}
+        </div>
+
+        {/* Attendance Details */}
+        {todayAttendance && (
+          <div className="grid grid-cols-2 gap-4 pt-4 border-t">
+            <div className="text-center">
+              <p className="text-sm text-muted-foreground">Check In</p>
+              <p className="font-semibold">{formatTime(todayAttendance.check_in)}</p>
+            </div>
+            <div className="text-center">
+              <p className="text-sm text-muted-foreground">Check Out</p>
+              <p className="font-semibold">
+                {todayAttendance.check_out ? formatTime(todayAttendance.check_out) : '--:--'}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Location Info */}
+        {todayAttendance?.latitude && todayAttendance?.longitude && (
+          <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+            <MapPin className="h-4 w-4" />
+            <span>
+              Location recorded: {todayAttendance.latitude.toFixed(4)}, {todayAttendance.longitude.toFixed(4)}
+            </span>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
