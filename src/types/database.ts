@@ -9,6 +9,7 @@ export interface Profile {
   full_name: string | null;
   shift_start: string;
   shift_end: string;
+  shift_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -17,6 +18,27 @@ export interface UserRole {
   id: string;
   user_id: string;
   role: AppRole;
+}
+
+export interface Shift {
+  id: string;
+  name: string;
+  start_time: string;
+  end_time: string;
+  late_threshold_minutes: number;
+  early_leave_threshold_minutes: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FeaturePermission {
+  id: string;
+  feature_key: string;
+  feature_name: string;
+  is_visible_to_employees: boolean;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface OfficeLocation {

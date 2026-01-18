@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Users, Clock, CalendarDays, FileQuestion } from 'lucide-react';
-import { CheckInCard } from '@/components/attendance/CheckInCard';
 
 interface DashboardStats {
   totalPresent: number;
@@ -125,40 +124,36 @@ export function AdminDashboard() {
         ))}
       </div>
 
-      {/* Check In Card for Admin */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <CheckInCard />
-        
-        <Card>
-          <CardHeader>
-            <CardTitle>Quick Actions</CardTitle>
-            <CardDescription>Manage pending requests</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {stats.pendingLeaves > 0 && (
-              <div className="flex items-center justify-between p-4 rounded-lg bg-muted">
-                <div className="flex items-center gap-3">
-                  <CalendarDays className="h-5 w-5 text-primary" />
-                  <span>{stats.pendingLeaves} leave request(s) pending</span>
-                </div>
+      {/* Quick Actions */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Quick Actions</CardTitle>
+          <CardDescription>Manage pending requests</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {stats.pendingLeaves > 0 && (
+            <div className="flex items-center justify-between p-4 rounded-lg bg-muted">
+              <div className="flex items-center gap-3">
+                <CalendarDays className="h-5 w-5 text-primary" />
+                <span>{stats.pendingLeaves} leave request(s) pending</span>
               </div>
-            )}
-            {stats.pendingReconciliations > 0 && (
-              <div className="flex items-center justify-between p-4 rounded-lg bg-muted">
-                <div className="flex items-center gap-3">
-                  <FileQuestion className="h-5 w-5 text-muted-foreground" />
-                  <span>{stats.pendingReconciliations} reconciliation(s) pending</span>
-                </div>
+            </div>
+          )}
+          {stats.pendingReconciliations > 0 && (
+            <div className="flex items-center justify-between p-4 rounded-lg bg-muted">
+              <div className="flex items-center gap-3">
+                <FileQuestion className="h-5 w-5 text-muted-foreground" />
+                <span>{stats.pendingReconciliations} reconciliation(s) pending</span>
               </div>
-            )}
-            {stats.pendingLeaves === 0 && stats.pendingReconciliations === 0 && (
-              <p className="text-center text-muted-foreground py-4">
-                No pending requests at this time
-              </p>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+            </div>
+          )}
+          {stats.pendingLeaves === 0 && stats.pendingReconciliations === 0 && (
+            <p className="text-center text-muted-foreground py-4">
+              No pending requests at this time
+            </p>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

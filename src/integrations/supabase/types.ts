@@ -109,6 +109,33 @@ export type Database = {
         }
         Relationships: []
       }
+      feature_permissions: {
+        Row: {
+          created_at: string
+          feature_key: string
+          feature_name: string
+          id: string
+          is_visible_to_employees: boolean
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          feature_key: string
+          feature_name: string
+          id?: string
+          is_visible_to_employees?: boolean
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          feature_key?: string
+          feature_name?: string
+          id?: string
+          is_visible_to_employees?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
       leaves: {
         Row: {
           created_at: string
@@ -179,6 +206,7 @@ export type Database = {
           full_name: string | null
           id: string
           shift_end: string
+          shift_id: string | null
           shift_start: string
           updated_at: string
         }
@@ -188,6 +216,7 @@ export type Database = {
           full_name?: string | null
           id: string
           shift_end?: string
+          shift_id?: string | null
           shift_start?: string
           updated_at?: string
         }
@@ -197,10 +226,19 @@ export type Database = {
           full_name?: string | null
           id?: string
           shift_end?: string
+          shift_id?: string | null
           shift_start?: string
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "profiles_shift_id_fkey"
+            columns: ["shift_id"]
+            isOneToOne: false
+            referencedRelation: "shifts"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       reconciliation_requests: {
         Row: {
@@ -249,6 +287,42 @@ export type Database = {
           },
         ]
       }
+      shifts: {
+        Row: {
+          created_at: string
+          early_leave_threshold_minutes: number
+          end_time: string
+          id: string
+          is_active: boolean
+          late_threshold_minutes: number
+          name: string
+          start_time: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          early_leave_threshold_minutes?: number
+          end_time: string
+          id?: string
+          is_active?: boolean
+          late_threshold_minutes?: number
+          name: string
+          start_time: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          early_leave_threshold_minutes?: number
+          end_time?: string
+          id?: string
+          is_active?: boolean
+          late_threshold_minutes?: number
+          name?: string
+          start_time?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           id: string
@@ -272,6 +346,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      ensure_default_admin: { Args: never; Returns: undefined }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
