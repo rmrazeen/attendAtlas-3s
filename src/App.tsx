@@ -13,6 +13,10 @@ import Leaves from "./pages/Leaves";
 import Reconciliation from "./pages/Reconciliation";
 import Locations from "./pages/Locations";
 import Settings from "./pages/Settings";
+import Shifts from "./pages/Shifts";
+import Employees from "./pages/Employees";
+import Reports from "./pages/Reports";
+import Profile from "./pages/Profile";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -34,6 +38,10 @@ const App = () => (
               <Route path="/reconciliation" element={<Reconciliation />} />
               <Route path="/locations" element={<Locations />} />
               <Route path="/settings" element={<Settings />} />
+              <Route path="/shifts" element={<Shifts />} />
+              <Route path="/employees" element={<Employees />} />
+              <Route path="/reports" element={<Reports />} />
+              <Route path="/profile" element={<Profile />} />
             </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>
