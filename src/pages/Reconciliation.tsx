@@ -155,6 +155,8 @@ const ReconciliationPage = () => {
         return 'Missed Check In';
       case 'missed_check_out':
         return 'Missed Check Out';
+      case 'missed_both':
+        return 'Missed Both';
       default:
         return type;
     }
@@ -200,13 +202,15 @@ const ReconciliationPage = () => {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="request-type">Request Type</Label>
-                  <Select value={requestType} onValueChange={setRequestType}>
+                  <Select value={requestType || "none"} onValueChange={(v) => setRequestType(v === "none" ? "" : v)}>
                     <SelectTrigger>
                       <SelectValue placeholder="Select type" />
                     </SelectTrigger>
                     <SelectContent>
+                      <SelectItem value="none">Select type</SelectItem>
                       <SelectItem value="missed_check_in">Missed Check In</SelectItem>
                       <SelectItem value="missed_check_out">Missed Check Out</SelectItem>
+                      <SelectItem value="missed_both">Missed Both (Check In & Out)</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>

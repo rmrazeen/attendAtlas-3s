@@ -12,6 +12,14 @@ import { useToast } from '@/hooks/use-toast';
 import { Plus, Users, Pencil, Trash2, Shield } from 'lucide-react';
 import type { Profile, Shift, UserRole, AppRole } from '@/types/database';
 
+// Helper to convert 24hr to 12hr format
+const formatTime24to12 = (time: string) => {
+  const [hours, minutes] = time.split(':').map(Number);
+  const period = hours >= 12 ? 'PM' : 'AM';
+  const displayHours = hours % 12 || 12;
+  return `${displayHours}:${minutes.toString().padStart(2, '0')} ${period}`;
+};
+
 interface EmployeeWithDetails extends Profile {
   user_roles?: UserRole[];
   shifts?: Shift | null;
@@ -161,7 +169,9 @@ const EmployeesPage = () => {
           description: 'Employee details have been updated.',
         });
       } else {
-        // Create new user via Supabase Auth
+        // Create new user via Supabase Auth - store current session first
+        const { data: currentSession } = await supabase.auth.getSession();
+        
         const { data: authData, error: authError } = await supabase.auth.signUp({
           email: email.trim(),
           password: password,
@@ -173,6 +183,11 @@ const EmployeesPage = () => {
         });
 
         if (authError) throw authError;
+
+        // Restore the admin session to prevent redirect
+        if (currentSession?.session) {
+          await supabase.auth.setSession(currentSession.session);
+        }
 
         if (authData.user) {
           // Update profile with shift
@@ -299,18 +314,16 @@ const EmployeesPage = () => {
                   disabled={!!editingEmployee}
                 />
               </div>
-              {!editingEmployee && (
-                <div className="space-y-2">
-                  <Label htmlFor="password">Password *</Label>
-                  <Input
-                    id="password"
-                    type="password"
-                    placeholder="••••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                </div>
-              )}
+              <div className="space-y-2">
+                <Label htmlFor="password">{editingEmployee ? 'New Password (leave blank to keep current)' : 'Password *'}</Label>
+                <Input
+                  id="password"
+                  type="password"
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </div>
               <div className="space-y-2">
                 <Label htmlFor="shift">Assigned Shift</Label>
                 <Select value={shiftId || "none"} onValueChange={(v) => setShiftId(v === "none" ? "" : v)}>
@@ -321,7 +334,7 @@ const EmployeesPage = () => {
                     <SelectItem value="none">No Shift</SelectItem>
                     {shifts.map((shift) => (
                       <SelectItem key={shift.id} value={shift.id}>
-                        {shift.name} ({shift.start_time.substring(0, 5)} - {shift.end_time.substring(0, 5)})
+                        {shift.name} ({formatTime24to12(shift.start_time)} - {formatTime24to12(shift.end_time)})
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -384,7 +397,9 @@ const EmployeesPage = () => {
                     <TableCell className="font-medium">{employee.full_name || 'Unknown'}</TableCell>
                     <TableCell>{employee.email}</TableCell>
                     <TableCell>
-                      {employee.shifts?.name || (
+                      {employee.shifts ? (
+                        <span>{employee.shifts.name} ({formatTime24to12(employee.shifts.start_time)} - {formatTime24to12(employee.shifts.end_time)})</span>
+                      ) : (
                         <span className="text-muted-foreground">No shift</span>
                       )}
                     </TableCell>
