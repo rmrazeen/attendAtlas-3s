@@ -9,6 +9,14 @@ import { useToast } from '@/hooks/use-toast';
 import { User, Mail, Clock } from 'lucide-react';
 import type { Shift } from '@/types/database';
 
+// Helper to convert 24hr to 12hr format
+const formatTime24to12 = (time: string) => {
+  const [hours, minutes] = time.split(':').map(Number);
+  const period = hours >= 12 ? 'PM' : 'AM';
+  const displayHours = hours % 12 || 12;
+  return `${displayHours}:${minutes.toString().padStart(2, '0')} ${period}`;
+};
+
 const ProfilePage = () => {
   const { user, profile, refreshProfile } = useAuth();
   const { toast } = useToast();
@@ -125,11 +133,11 @@ const ProfilePage = () => {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label>Start Time</Label>
-                    <p className="text-foreground">{shift.start_time.substring(0, 5)}</p>
+                    <p className="text-foreground">{formatTime24to12(shift.start_time)}</p>
                   </div>
                   <div className="space-y-2">
                     <Label>End Time</Label>
-                    <p className="text-foreground">{shift.end_time.substring(0, 5)}</p>
+                    <p className="text-foreground">{formatTime24to12(shift.end_time)}</p>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-4">

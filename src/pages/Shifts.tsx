@@ -11,6 +11,14 @@ import { useToast } from '@/hooks/use-toast';
 import { Plus, Timer, Pencil, Trash2 } from 'lucide-react';
 import type { Shift } from '@/types/database';
 
+// Helper to convert 24hr to 12hr format
+const formatTime24to12 = (time: string) => {
+  const [hours, minutes] = time.split(':').map(Number);
+  const period = hours >= 12 ? 'PM' : 'AM';
+  const displayHours = hours % 12 || 12;
+  return `${displayHours}:${minutes.toString().padStart(2, '0')} ${period}`;
+};
+
 const ShiftsPage = () => {
   const { toast } = useToast();
   const [shifts, setShifts] = useState<Shift[]>([]);
@@ -272,8 +280,8 @@ const ShiftsPage = () => {
                 {shifts.map((shift) => (
                   <TableRow key={shift.id}>
                     <TableCell className="font-medium">{shift.name}</TableCell>
-                    <TableCell>{shift.start_time.substring(0, 5)}</TableCell>
-                    <TableCell>{shift.end_time.substring(0, 5)}</TableCell>
+                    <TableCell>{formatTime24to12(shift.start_time)}</TableCell>
+                    <TableCell>{formatTime24to12(shift.end_time)}</TableCell>
                     <TableCell>{shift.late_threshold_minutes} min</TableCell>
                     <TableCell>{shift.early_leave_threshold_minutes} min</TableCell>
                     <TableCell>

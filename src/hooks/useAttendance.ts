@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
-import type { Attendance, AttendanceStatus } from '@/types/database';
+import type { Attendance, AttendanceStatus, Shift } from '@/types/database';
 
 interface GeolocationPosition {
   latitude: number;
@@ -13,8 +13,30 @@ export function useAttendance() {
   const { user, profile } = useAuth();
   const { toast } = useToast();
   const [todayAttendance, setTodayAttendance] = useState<Attendance | null>(null);
+  const [userShift, setUserShift] = useState<Shift | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isChecking, setIsChecking] = useState(false);
+
+  const fetchUserShift = useCallback(async () => {
+    if (!profile?.shift_id) {
+      setUserShift(null);
+      return;
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from('shifts')
+        .select('*')
+        .eq('id', profile.shift_id)
+        .single();
+
+      if (error) throw error;
+      setUserShift(data as Shift);
+    } catch (error) {
+      console.error('Error fetching shift:', error);
+      setUserShift(null);
+    }
+  }, [profile?.shift_id]);
 
   const fetchTodayAttendance = useCallback(async () => {
     if (!user) return;
@@ -45,7 +67,8 @@ export function useAttendance() {
 
   useEffect(() => {
     fetchTodayAttendance();
-  }, [fetchTodayAttendance]);
+    fetchUserShift();
+  }, [fetchTodayAttendance, fetchUserShift]);
 
   const getCurrentPosition = (): Promise<GeolocationPosition> => {
     return new Promise((resolve, reject) => {
@@ -70,13 +93,19 @@ export function useAttendance() {
   };
 
   const determineStatus = (): AttendanceStatus => {
-    if (!profile?.shift_start) return 'present';
+    // If no shift assigned, default to present
+    if (!userShift) return 'present';
 
     const now = new Date();
-    const [hours, minutes] = profile.shift_start.split(':').map(Number);
+    const [hours, minutes] = userShift.start_time.split(':').map(Number);
     const shiftStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hours, minutes);
+    
+    // Add late threshold grace period
+    const lateThresholdMs = (userShift.late_threshold_minutes || 0) * 60 * 1000;
+    const lateTime = new Date(shiftStart.getTime() + lateThresholdMs);
 
-    return now > shiftStart ? 'late' : 'present';
+    // If current time is after shift start + threshold, mark as late
+    return now > lateTime ? 'late' : 'present';
   };
 
   const checkIn = async () => {
@@ -156,6 +185,7 @@ export function useAttendance() {
 
   return {
     todayAttendance,
+    userShift,
     isLoading,
     isChecking,
     isCheckedIn,

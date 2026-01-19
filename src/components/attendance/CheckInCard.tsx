@@ -3,13 +3,20 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useAttendance } from '@/hooks/useAttendance';
-import { useAuth } from '@/contexts/AuthContext';
 import { format } from 'date-fns';
 
+// Helper to convert 24hr to 12hr format
+const formatTime24to12 = (time: string) => {
+  const [hours, minutes] = time.split(':').map(Number);
+  const period = hours >= 12 ? 'PM' : 'AM';
+  const displayHours = hours % 12 || 12;
+  return `${displayHours}:${minutes.toString().padStart(2, '0')} ${period}`;
+};
+
 export function CheckInCard() {
-  const { profile } = useAuth();
   const { 
     todayAttendance, 
+    userShift,
     isLoading, 
     isChecking, 
     isCheckedIn, 
@@ -51,8 +58,10 @@ export function CheckInCard() {
               Today's Attendance
             </CardTitle>
             <CardDescription>
-              {profile?.shift_start && profile?.shift_end && (
-                <span>Shift: {profile.shift_start} - {profile.shift_end}</span>
+              {userShift ? (
+                <span>Shift: {userShift.name} ({formatTime24to12(userShift.start_time)} - {formatTime24to12(userShift.end_time)})</span>
+              ) : (
+                <span className="text-muted-foreground">No shift assigned</span>
               )}
             </CardDescription>
           </div>
