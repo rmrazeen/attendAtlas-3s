@@ -313,12 +313,12 @@ const EmployeesPage = () => {
               )}
               <div className="space-y-2">
                 <Label htmlFor="shift">Assigned Shift</Label>
-                <Select value={shiftId} onValueChange={setShiftId}>
+                <Select value={shiftId || "none"} onValueChange={(v) => setShiftId(v === "none" ? "" : v)}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select shift" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">No Shift</SelectItem>
+                    <SelectItem value="none">No Shift</SelectItem>
                     {shifts.map((shift) => (
                       <SelectItem key={shift.id} value={shift.id}>
                         {shift.name} ({shift.start_time.substring(0, 5)} - {shift.end_time.substring(0, 5)})
