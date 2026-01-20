@@ -105,13 +105,6 @@ const Auth = () => {
               {isSubmitting ? 'Signing in...' : 'Sign In'}
             </Button>
           </form>
-
-          {/* Default Admin Credentials */}
-          <div className="mt-6 p-4 rounded-lg bg-muted">
-            <p className="text-sm font-medium text-muted-foreground mb-2">Default Admin Credentials:</p>
-            <p className="text-sm"><strong>Email:</strong> admin@attendatlas.com</p>
-            <p className="text-sm"><strong>Password:</strong> admin123</p>
-          </div>
         </CardContent>
       </Card>
     </div>
