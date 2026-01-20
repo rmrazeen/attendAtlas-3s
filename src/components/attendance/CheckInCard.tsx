@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import { Clock, MapPin, LogIn, LogOut } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -13,6 +14,24 @@ const formatTime24to12 = (time: string) => {
   return `${displayHours}:${minutes.toString().padStart(2, '0')} ${period}`;
 };
 
+// Reverse geocoding function
+const getPlaceName = async (lat: number, lng: number): Promise<string> => {
+  try {
+    const response = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=16`,
+      { headers: { 'User-Agent': 'AttendAtlas/1.0' } }
+    );
+    const data = await response.json();
+    if (data.display_name) {
+      const parts = data.display_name.split(',').slice(0, 3);
+      return parts.join(', ');
+    }
+    return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+  } catch {
+    return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+  }
+};
+
 export function CheckInCard() {
   const { 
     todayAttendance, 
@@ -24,6 +43,18 @@ export function CheckInCard() {
     checkIn, 
     checkOut 
   } = useAttendance();
+
+  const [locationName, setLocationName] = useState<string | null>(null);
+
+  useEffect(() => {
+    const fetchLocationName = async () => {
+      if (todayAttendance?.latitude && todayAttendance?.longitude) {
+        const name = await getPlaceName(todayAttendance.latitude, todayAttendance.longitude);
+        setLocationName(name);
+      }
+    };
+    fetchLocationName();
+  }, [todayAttendance?.latitude, todayAttendance?.longitude]);
 
   const formatTime = (timeString: string) => {
     return format(new Date(timeString), 'hh:mm a');
@@ -123,7 +154,7 @@ export function CheckInCard() {
           <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
             <MapPin className="h-4 w-4" />
             <span>
-              Location recorded: {todayAttendance.latitude.toFixed(4)}, {todayAttendance.longitude.toFixed(4)}
+              Location: {locationName || 'Loading...'}
             </span>
           </div>
         )}
