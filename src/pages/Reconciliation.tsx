@@ -14,16 +14,36 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useToast } from '@/hooks/use-toast';
 import { Plus, FileQuestion, Check, X } from 'lucide-react';
 import { format } from 'date-fns';
-import type { ReconciliationRequest, Profile } from '@/types/database';
+import type { Profile } from '@/types/database';
 
-interface ReconciliationWithProfile extends ReconciliationRequest {
+interface ReconciliationRequest {
+  id: string;
+  user_id: string;
+  attendance_id: string | null;
+  request_date: string;
+  request_type: string;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected';
+  admin_note: string | null;
+  check_in_time: string | null;
+  check_out_time: string | null;
+  created_at: string;
+  updated_at: string;
   profiles?: Profile;
 }
+
+// Helper to convert 24hr to 12hr format
+const formatTime24to12 = (time: string) => {
+  const [hours, minutes] = time.split(':').map(Number);
+  const period = hours >= 12 ? 'PM' : 'AM';
+  const displayHours = hours % 12 || 12;
+  return `${displayHours}:${minutes.toString().padStart(2, '0')} ${period}`;
+};
 
 const ReconciliationPage = () => {
   const { user, isAdmin } = useAuth();
   const { toast } = useToast();
-  const [requests, setRequests] = useState<ReconciliationWithProfile[]>([]);
+  const [requests, setRequests] = useState<ReconciliationRequest[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -32,6 +52,8 @@ const ReconciliationPage = () => {
   const [requestDate, setRequestDate] = useState('');
   const [requestType, setRequestType] = useState('');
   const [reason, setReason] = useState('');
+  const [checkInTime, setCheckInTime] = useState('');
+  const [checkOutTime, setCheckOutTime] = useState('');
 
   const fetchRequests = async () => {
     if (!user) return;
@@ -56,7 +78,7 @@ const ReconciliationPage = () => {
             .select('*')
             .eq('id', request.user_id)
             .single();
-          return { ...request, profiles: profileData } as ReconciliationWithProfile;
+          return { ...request, profiles: profileData } as ReconciliationRequest;
         })
       );
 
@@ -72,11 +94,32 @@ const ReconciliationPage = () => {
     fetchRequests();
   }, [user, isAdmin]);
 
+  const needsCheckIn = requestType === 'missed_check_in' || requestType === 'missed_both';
+  const needsCheckOut = requestType === 'missed_check_out' || requestType === 'missed_both';
+
   const handleSubmitRequest = async () => {
     if (!requestDate || !requestType || !reason.trim()) {
       toast({
         title: 'Validation Error',
         description: 'Please fill in all required fields.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    if (needsCheckIn && !checkInTime) {
+      toast({
+        title: 'Validation Error',
+        description: 'Please enter the check-in time.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    if (needsCheckOut && !checkOutTime) {
+      toast({
+        title: 'Validation Error',
+        description: 'Please enter the check-out time.',
         variant: 'destructive',
       });
       return;
@@ -89,6 +132,8 @@ const ReconciliationPage = () => {
         request_date: requestDate,
         request_type: requestType,
         reason: reason.trim(),
+        check_in_time: needsCheckIn ? checkInTime : null,
+        check_out_time: needsCheckOut ? checkOutTime : null,
       });
 
       if (error) throw error;
@@ -101,6 +146,8 @@ const ReconciliationPage = () => {
       setRequestDate('');
       setRequestType('');
       setReason('');
+      setCheckInTime('');
+      setCheckOutTime('');
       setIsDialogOpen(false);
       fetchRequests();
     } catch (error: any) {
@@ -114,18 +161,86 @@ const ReconciliationPage = () => {
     }
   };
 
-  const handleUpdateStatus = async (requestId: string, status: 'approved' | 'rejected') => {
+  const handleUpdateStatus = async (request: ReconciliationRequest, status: 'approved' | 'rejected') => {
     try {
-      const { error } = await supabase
+      // Update the reconciliation request status
+      const { error: updateError } = await supabase
         .from('reconciliation_requests')
         .update({ status })
-        .eq('id', requestId);
+        .eq('id', request.id);
 
-      if (error) throw error;
+      if (updateError) throw updateError;
+
+      // If approved, create an attendance record
+      if (status === 'approved') {
+        const requestDate = request.request_date;
+        
+        // Determine check-in and check-out times based on request type
+        let checkInDateTime: string | null = null;
+        let checkOutDateTime: string | null = null;
+
+        if (request.request_type === 'missed_check_in' || request.request_type === 'missed_both') {
+          if (request.check_in_time) {
+            checkInDateTime = `${requestDate}T${request.check_in_time}`;
+          }
+        }
+
+        if (request.request_type === 'missed_check_out' || request.request_type === 'missed_both') {
+          if (request.check_out_time) {
+            checkOutDateTime = `${requestDate}T${request.check_out_time}`;
+          }
+        }
+
+        // For missed_check_out, we need to find and update the existing attendance record
+        if (request.request_type === 'missed_check_out' && checkOutDateTime) {
+          // Find existing attendance record for that day
+          const { data: existingAttendance } = await supabase
+            .from('attendance')
+            .select('*')
+            .eq('user_id', request.user_id)
+            .gte('check_in', `${requestDate}T00:00:00`)
+            .lte('check_in', `${requestDate}T23:59:59`)
+            .order('check_in', { ascending: false })
+            .limit(1);
+
+          if (existingAttendance && existingAttendance.length > 0) {
+            // Update existing record with check-out time
+            const { error: checkOutError } = await supabase
+              .from('attendance')
+              .update({ 
+                check_out: checkOutDateTime,
+                reconciliation_note: `Reconciled: ${request.reason}`
+              })
+              .eq('id', existingAttendance[0].id);
+
+            if (checkOutError) throw checkOutError;
+          }
+        } else if (checkInDateTime) {
+          // Create new attendance record for missed_check_in or missed_both
+          const { error: attendanceError } = await supabase
+            .from('attendance')
+            .insert({
+              user_id: request.user_id,
+              check_in: checkInDateTime,
+              check_out: checkOutDateTime,
+              status: 'present', // Reconciled attendance is marked as present
+              latitude: null, // No location for reconciled attendance
+              longitude: null,
+              reconciliation_note: `Reconciled: ${request.reason}`,
+            });
+
+          if (attendanceError) throw attendanceError;
+
+          // Update the reconciliation request with the attendance_id
+          // Note: We'd need to get the newly created attendance ID, but for simplicity we'll skip this
+        }
+      }
 
       toast({
         title: `Request ${status.charAt(0).toUpperCase() + status.slice(1)}`,
-        description: `The reconciliation request has been ${status}.`,
+        description: status === 'approved' 
+          ? 'The reconciliation request has been approved and attendance record updated.'
+          : 'The reconciliation request has been rejected.',
       });
 
       fetchRequests();
@@ -160,6 +275,17 @@ const ReconciliationPage = () => {
       default:
         return type;
     }
+  };
+
+  const formatTimeDisplay = (request: ReconciliationRequest) => {
+    const parts: string[] = [];
+    if (request.check_in_time) {
+      parts.push(`In: ${formatTime24to12(request.check_in_time)}`);
+    }
+    if (request.check_out_time) {
+      parts.push(`Out: ${formatTime24to12(request.check_out_time)}`);
+    }
+    return parts.length > 0 ? parts.join(', ') : '-';
   };
 
   const pendingRequests = requests.filter((r) => r.status === 'pending');
@@ -202,7 +328,12 @@ const ReconciliationPage = () => {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="request-type">Request Type</Label>
-                  <Select value={requestType || "none"} onValueChange={(v) => setRequestType(v === "none" ? "" : v)}>
+                  <Select value={requestType || "none"} onValueChange={(v) => {
+                    setRequestType(v === "none" ? "" : v);
+                    // Reset times when type changes
+                    setCheckInTime('');
+                    setCheckOutTime('');
+                  }}>
                     <SelectTrigger>
                       <SelectValue placeholder="Select type" />
                     </SelectTrigger>
@@ -214,6 +345,31 @@ const ReconciliationPage = () => {
                     </SelectContent>
                   </Select>
                 </div>
+
+                {needsCheckIn && (
+                  <div className="space-y-2">
+                    <Label htmlFor="check-in-time">Check In Time</Label>
+                    <Input
+                      id="check-in-time"
+                      type="time"
+                      value={checkInTime}
+                      onChange={(e) => setCheckInTime(e.target.value)}
+                    />
+                  </div>
+                )}
+
+                {needsCheckOut && (
+                  <div className="space-y-2">
+                    <Label htmlFor="check-out-time">Check Out Time</Label>
+                    <Input
+                      id="check-out-time"
+                      type="time"
+                      value={checkOutTime}
+                      onChange={(e) => setCheckOutTime(e.target.value)}
+                    />
+                  </div>
+                )}
+
                 <div className="space-y-2">
                   <Label htmlFor="reason">Reason</Label>
                   <Textarea
@@ -269,6 +425,7 @@ const ReconciliationPage = () => {
                         <TableHead>Employee</TableHead>
                         <TableHead>Date</TableHead>
                         <TableHead>Type</TableHead>
+                        <TableHead>Time</TableHead>
                         <TableHead>Reason</TableHead>
                         <TableHead>Actions</TableHead>
                       </TableRow>
@@ -284,6 +441,7 @@ const ReconciliationPage = () => {
                           </TableCell>
                           <TableCell>{format(new Date(request.request_date), 'MMM dd, yyyy')}</TableCell>
                           <TableCell>{getRequestTypeLabel(request.request_type)}</TableCell>
+                          <TableCell className="text-sm">{formatTimeDisplay(request)}</TableCell>
                           <TableCell className="max-w-xs truncate">{request.reason}</TableCell>
                           <TableCell>
                             <div className="flex gap-2">
@@ -291,7 +449,7 @@ const ReconciliationPage = () => {
                                 size="sm"
                                 variant="outline"
                                 className="text-success hover:text-success"
-                                onClick={() => handleUpdateStatus(request.id, 'approved')}
+                                onClick={() => handleUpdateStatus(request, 'approved')}
                               >
                                 <Check className="h-4 w-4" />
                               </Button>
@@ -299,7 +457,7 @@ const ReconciliationPage = () => {
                                 size="sm"
                                 variant="outline"
                                 className="text-destructive hover:text-destructive"
-                                onClick={() => handleUpdateStatus(request.id, 'rejected')}
+                                onClick={() => handleUpdateStatus(request, 'rejected')}
                               >
                                 <X className="h-4 w-4" />
                               </Button>
@@ -332,6 +490,7 @@ const ReconciliationPage = () => {
                         <TableHead>Employee</TableHead>
                         <TableHead>Date</TableHead>
                         <TableHead>Type</TableHead>
+                        <TableHead>Time</TableHead>
                         <TableHead>Status</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -346,6 +505,7 @@ const ReconciliationPage = () => {
                           </TableCell>
                           <TableCell>{format(new Date(request.request_date), 'MMM dd, yyyy')}</TableCell>
                           <TableCell>{getRequestTypeLabel(request.request_type)}</TableCell>
+                          <TableCell className="text-sm">{formatTimeDisplay(request)}</TableCell>
                           <TableCell>{getStatusBadge(request.status)}</TableCell>
                         </TableRow>
                       ))}
@@ -382,6 +542,7 @@ const ReconciliationPage = () => {
                   <TableRow>
                     <TableHead>Date</TableHead>
                     <TableHead>Type</TableHead>
+                    <TableHead>Time</TableHead>
                     <TableHead>Reason</TableHead>
                     <TableHead>Status</TableHead>
                   </TableRow>
@@ -391,6 +552,7 @@ const ReconciliationPage = () => {
                     <TableRow key={request.id}>
                       <TableCell>{format(new Date(request.request_date), 'MMM dd, yyyy')}</TableCell>
                       <TableCell>{getRequestTypeLabel(request.request_type)}</TableCell>
+                      <TableCell className="text-sm">{formatTimeDisplay(request)}</TableCell>
                       <TableCell className="max-w-xs truncate">{request.reason}</TableCell>
                       <TableCell>{getStatusBadge(request.status)}</TableCell>
                     </TableRow>

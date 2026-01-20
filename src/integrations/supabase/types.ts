@@ -244,6 +244,8 @@ export type Database = {
         Row: {
           admin_note: string | null
           attendance_id: string | null
+          check_in_time: string | null
+          check_out_time: string | null
           created_at: string
           id: string
           reason: string
@@ -256,6 +258,8 @@ export type Database = {
         Insert: {
           admin_note?: string | null
           attendance_id?: string | null
+          check_in_time?: string | null
+          check_out_time?: string | null
           created_at?: string
           id?: string
           reason: string
@@ -268,6 +272,8 @@ export type Database = {
         Update: {
           admin_note?: string | null
           attendance_id?: string | null
+          check_in_time?: string | null
+          check_out_time?: string | null
           created_at?: string
           id?: string
           reason?: string
