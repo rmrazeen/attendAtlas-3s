@@ -1,13 +1,34 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Users, Clock, CalendarDays, FileQuestion } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
+import { BarChart, Bar, XAxis, YAxis, ResponsiveContainer, CartesianGrid } from 'recharts';
+import { Users, Clock, CalendarDays, FileQuestion, TrendingUp, Activity, UserCheck, Percent } from 'lucide-react';
+import { format, subDays, startOfDay, endOfDay } from 'date-fns';
 
 interface DashboardStats {
   totalPresent: number;
   lateArrivals: number;
   pendingLeaves: number;
   pendingReconciliations: number;
+  totalEmployees: number;
+  attendancePercentage: number;
+  avgCheckInTime: string;
+}
+
+interface WeeklyData {
+  day: string;
+  present: number;
+  late: number;
+}
+
+interface RecentActivity {
+  id: string;
+  type: 'check_in' | 'check_out' | 'leave' | 'reconciliation';
+  userName: string;
+  time: string;
+  detail: string;
 }
 
 export function AdminDashboard() {
@@ -16,25 +37,51 @@ export function AdminDashboard() {
     lateArrivals: 0,
     pendingLeaves: 0,
     pendingReconciliations: 0,
+    totalEmployees: 0,
+    attendancePercentage: 0,
+    avgCheckInTime: '--:--',
   });
+  const [weeklyData, setWeeklyData] = useState<WeeklyData[]>([]);
+  const [recentActivity, setRecentActivity] = useState<RecentActivity[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     const fetchStats = async () => {
       try {
         const today = new Date();
-        const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-        const endOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+        const startOfToday = startOfDay(today);
+        const endOfToday = endOfDay(today);
 
-        // Fetch today's attendance
+        // Fetch total employees (non-admin)
+        const { count: totalEmployees } = await supabase
+          .from('profiles')
+          .select('*, user_roles!inner(*)', { count: 'exact', head: true })
+          .neq('user_roles.role', 'admin');
+
+        // Fetch today's attendance (excluding archived)
         const { data: attendanceData } = await supabase
           .from('attendance')
-          .select('status')
-          .gte('check_in', startOfDay.toISOString())
-          .lt('check_in', endOfDay.toISOString());
+          .select('status, check_in')
+          .gte('check_in', startOfToday.toISOString())
+          .lt('check_in', endOfToday.toISOString())
+          .eq('is_archived', false);
 
         const totalPresent = attendanceData?.length || 0;
         const lateArrivals = attendanceData?.filter(a => a.status === 'late').length || 0;
+
+        // Calculate average check-in time
+        let avgCheckInTime = '--:--';
+        if (attendanceData && attendanceData.length > 0) {
+          const checkInTimes = attendanceData.map(a => new Date(a.check_in));
+          const avgMs = checkInTimes.reduce((acc, d) => acc + d.getTime(), 0) / checkInTimes.length;
+          const avgDate = new Date(avgMs);
+          avgCheckInTime = format(avgDate, 'hh:mm a');
+        }
+
+        // Calculate attendance percentage
+        const attendancePercentage = totalEmployees && totalEmployees > 0
+          ? Math.round((totalPresent / totalEmployees) * 100)
+          : 0;
 
         // Fetch pending leaves
         const { count: pendingLeaves } = await supabase
@@ -53,7 +100,82 @@ export function AdminDashboard() {
           lateArrivals,
           pendingLeaves: pendingLeaves || 0,
           pendingReconciliations: pendingReconciliations || 0,
+          totalEmployees: totalEmployees || 0,
+          attendancePercentage,
+          avgCheckInTime,
         });
+
+        // Fetch weekly data
+        const weeklyStats: WeeklyData[] = [];
+        for (let i = 6; i >= 0; i--) {
+          const date = subDays(today, i);
+          const dayStart = startOfDay(date);
+          const dayEnd = endOfDay(date);
+
+          const { data: dayData } = await supabase
+            .from('attendance')
+            .select('status')
+            .gte('check_in', dayStart.toISOString())
+            .lt('check_in', dayEnd.toISOString())
+            .eq('is_archived', false);
+
+          weeklyStats.push({
+            day: format(date, 'EEE'),
+            present: dayData?.filter(d => d.status === 'present').length || 0,
+            late: dayData?.filter(d => d.status === 'late').length || 0,
+          });
+        }
+        setWeeklyData(weeklyStats);
+
+        // Fetch recent activity
+        const activities: RecentActivity[] = [];
+
+        // Recent check-ins
+        const { data: recentCheckIns } = await supabase
+          .from('attendance')
+          .select('id, check_in, check_out, profiles(full_name)')
+          .order('check_in', { ascending: false })
+          .limit(5);
+
+        recentCheckIns?.forEach((record: any) => {
+          activities.push({
+            id: `checkin-${record.id}`,
+            type: 'check_in',
+            userName: record.profiles?.full_name || 'Unknown',
+            time: format(new Date(record.check_in), 'hh:mm a'),
+            detail: 'Checked in',
+          });
+          if (record.check_out) {
+            activities.push({
+              id: `checkout-${record.id}`,
+              type: 'check_out',
+              userName: record.profiles?.full_name || 'Unknown',
+              time: format(new Date(record.check_out), 'hh:mm a'),
+              detail: 'Checked out',
+            });
+          }
+        });
+
+        // Recent leave requests
+        const { data: recentLeaves } = await supabase
+          .from('leaves')
+          .select('id, created_at, status, profiles(full_name)')
+          .order('created_at', { ascending: false })
+          .limit(3);
+
+        recentLeaves?.forEach((leave: any) => {
+          activities.push({
+            id: `leave-${leave.id}`,
+            type: 'leave',
+            userName: leave.profiles?.full_name || 'Unknown',
+            time: format(new Date(leave.created_at), 'hh:mm a'),
+            detail: `Leave request (${leave.status})`,
+          });
+        });
+
+        // Sort by time and take top 8
+        setRecentActivity(activities.slice(0, 8));
+
       } catch (error) {
         console.error('Error fetching stats:', error);
       } finally {
@@ -64,96 +186,263 @@ export function AdminDashboard() {
     fetchStats();
   }, []);
 
-  const statCards = [
-    {
-      title: 'Present Today',
-      value: stats.totalPresent,
-      icon: Users,
-      description: 'Employees checked in',
-      color: 'text-success',
+  const chartConfig = {
+    present: {
+      label: 'Present',
+      color: 'hsl(var(--success))',
     },
-    {
-      title: 'Late Arrivals',
-      value: stats.lateArrivals,
-      icon: Clock,
-      description: 'Arrived after shift start',
-      color: 'text-warning',
+    late: {
+      label: 'Late',
+      color: 'hsl(var(--warning))',
     },
-    {
-      title: 'Pending Leaves',
-      value: stats.pendingLeaves,
-      icon: CalendarDays,
-      description: 'Awaiting approval',
-      color: 'text-primary',
-    },
-    {
-      title: 'Pending Reconciliations',
-      value: stats.pendingReconciliations,
-      icon: FileQuestion,
-      description: 'Missed punch requests',
-      color: 'text-muted-foreground',
-    },
-  ];
+  };
+
+  const getActivityIcon = (type: RecentActivity['type']) => {
+    switch (type) {
+      case 'check_in':
+        return <div className="w-2 h-2 rounded-full bg-success" />;
+      case 'check_out':
+        return <div className="w-2 h-2 rounded-full bg-muted-foreground" />;
+      case 'leave':
+        return <div className="w-2 h-2 rounded-full bg-primary" />;
+      case 'reconciliation':
+        return <div className="w-2 h-2 rounded-full bg-warning" />;
+      default:
+        return <div className="w-2 h-2 rounded-full bg-muted" />;
+    }
+  };
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-foreground">Admin Dashboard</h1>
-        <p className="text-muted-foreground">Overview of today's attendance and pending requests</p>
+        <p className="text-muted-foreground">Real-time attendance overview and analytics</p>
       </div>
 
-      {/* Stats Grid */}
+      {/* Today's Key Metrics */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {statCards.map((stat) => (
-          <Card key={stat.title}>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium">{stat.title}</CardTitle>
-              <stat.icon className={`h-4 w-4 ${stat.color}`} />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">
-                {isLoading ? (
-                  <div className="h-8 w-16 animate-pulse rounded bg-muted" />
-                ) : (
-                  stat.value
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground">{stat.description}</p>
-            </CardContent>
-          </Card>
-        ))}
+        <Card className="relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-20 h-20 bg-success/10 rounded-full -mr-10 -mt-10" />
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium">Present Today</CardTitle>
+            <UserCheck className="h-4 w-4 text-success" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-3xl font-bold">
+              {isLoading ? (
+                <div className="h-9 w-16 animate-pulse rounded bg-muted" />
+              ) : (
+                stats.totalPresent
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground mt-1">
+              of {stats.totalEmployees} employees
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-20 h-20 bg-primary/10 rounded-full -mr-10 -mt-10" />
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium">Attendance Rate</CardTitle>
+            <Percent className="h-4 w-4 text-primary" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-3xl font-bold">
+              {isLoading ? (
+                <div className="h-9 w-16 animate-pulse rounded bg-muted" />
+              ) : (
+                <>{stats.attendancePercentage}%</>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground mt-1">
+              Today's attendance percentage
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-20 h-20 bg-warning/10 rounded-full -mr-10 -mt-10" />
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium">Late Arrivals</CardTitle>
+            <Clock className="h-4 w-4 text-warning" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-3xl font-bold">
+              {isLoading ? (
+                <div className="h-9 w-16 animate-pulse rounded bg-muted" />
+              ) : (
+                stats.lateArrivals
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground mt-1">
+              Arrived after shift start
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-20 h-20 bg-muted/50 rounded-full -mr-10 -mt-10" />
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium">Avg Check-in</CardTitle>
+            <TrendingUp className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-3xl font-bold">
+              {isLoading ? (
+                <div className="h-9 w-20 animate-pulse rounded bg-muted" />
+              ) : (
+                stats.avgCheckInTime
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground mt-1">
+              Average time today
+            </p>
+          </CardContent>
+        </Card>
       </div>
 
-      {/* Quick Actions */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Quick Actions</CardTitle>
-          <CardDescription>Manage pending requests</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {stats.pendingLeaves > 0 && (
-            <div className="flex items-center justify-between p-4 rounded-lg bg-muted">
-              <div className="flex items-center gap-3">
-                <CalendarDays className="h-5 w-5 text-primary" />
-                <span>{stats.pendingLeaves} leave request(s) pending</span>
+      {/* Charts and Activity Grid */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        {/* Weekly Overview Chart */}
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Activity className="h-5 w-5" />
+              Weekly Attendance Overview
+            </CardTitle>
+            <CardDescription>
+              Attendance trends for the past 7 days
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <div className="h-[250px] animate-pulse rounded bg-muted" />
+            ) : (
+              <ChartContainer config={chartConfig} className="h-[250px] w-full">
+                <BarChart data={weeklyData}>
+                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                  <XAxis 
+                    dataKey="day" 
+                    tick={{ fontSize: 12 }}
+                    tickLine={false}
+                    axisLine={false}
+                  />
+                  <YAxis 
+                    tick={{ fontSize: 12 }}
+                    tickLine={false}
+                    axisLine={false}
+                  />
+                  <ChartTooltip content={<ChartTooltipContent />} />
+                  <Bar 
+                    dataKey="present" 
+                    fill="hsl(var(--success))" 
+                    radius={[4, 4, 0, 0]}
+                    name="Present"
+                  />
+                  <Bar 
+                    dataKey="late" 
+                    fill="hsl(var(--warning))" 
+                    radius={[4, 4, 0, 0]}
+                    name="Late"
+                  />
+                </BarChart>
+              </ChartContainer>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Recent Activity */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Clock className="h-5 w-5" />
+              Recent Activity
+            </CardTitle>
+            <CardDescription>
+              Latest attendance events
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <div className="space-y-3">
+                {[...Array(5)].map((_, i) => (
+                  <div key={i} className="h-12 animate-pulse rounded bg-muted" />
+                ))}
               </div>
-            </div>
-          )}
-          {stats.pendingReconciliations > 0 && (
-            <div className="flex items-center justify-between p-4 rounded-lg bg-muted">
-              <div className="flex items-center gap-3">
-                <FileQuestion className="h-5 w-5 text-muted-foreground" />
-                <span>{stats.pendingReconciliations} reconciliation(s) pending</span>
+            ) : recentActivity.length > 0 ? (
+              <div className="space-y-4">
+                {recentActivity.map((activity) => (
+                  <div 
+                    key={activity.id} 
+                    className="flex items-center gap-3 p-2 rounded-lg hover:bg-muted/50 transition-colors"
+                  >
+                    <div className="flex-shrink-0">
+                      {getActivityIcon(activity.type)}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium truncate">
+                        {activity.userName}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {activity.detail}
+                      </p>
+                    </div>
+                    <div className="text-xs text-muted-foreground whitespace-nowrap">
+                      {activity.time}
+                    </div>
+                  </div>
+                ))}
               </div>
+            ) : (
+              <p className="text-center text-muted-foreground py-4">
+                No recent activity
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Pending Items */}
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card className="border-l-4 border-l-primary">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-base">Pending Leaves</CardTitle>
+              <Badge variant="secondary" className="text-lg px-3">
+                {stats.pendingLeaves}
+              </Badge>
             </div>
-          )}
-          {stats.pendingLeaves === 0 && stats.pendingReconciliations === 0 && (
-            <p className="text-center text-muted-foreground py-4">
-              No pending requests at this time
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-muted-foreground">
+              {stats.pendingLeaves > 0 
+                ? `${stats.pendingLeaves} leave request(s) awaiting your approval`
+                : 'No pending leave requests'
+              }
             </p>
-          )}
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+
+        <Card className="border-l-4 border-l-warning">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-base">Pending Reconciliations</CardTitle>
+              <Badge variant="secondary" className="text-lg px-3">
+                {stats.pendingReconciliations}
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-muted-foreground">
+              {stats.pendingReconciliations > 0 
+                ? `${stats.pendingReconciliations} reconciliation(s) need your review`
+                : 'No pending reconciliation requests'
+              }
+            </p>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

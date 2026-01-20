@@ -77,6 +77,7 @@ export interface Attendance {
   longitude: number | null;
   status: AttendanceStatus;
   reconciliation_note: string | null;
+  is_archived: boolean;
   created_at: string;
 }
 
