@@ -110,10 +110,17 @@ export function useAttendance() {
    * Determines which shift applies based on current time and transition windows.
    * 
    * Logic:
-   * 1. For each shift, calculate a "valid window" starting from 
-   *    (shift_start - transition_window) to determine when check-ins should count for that shift
-   * 2. Find the shift whose window best matches the current time
-   * 3. If current time is before any shift's window, use the first priority shift
+   * 1. For each shift, calculate a "valid window" that starts at
+   *    (shift_start - transition_window_minutes) and extends until the next shift's window starts
+   * 2. The current time determines which shift window is active
+   * 3. Check-ins within a shift's transition window are mapped to that shift
+   * 4. Priority is used only as a tiebreaker if windows overlap
+   * 
+   * Example:
+   * - Shift A: 9:00 AM, transition window: 30 min → Window starts at 8:30 AM
+   * - Shift B: 5:00 PM, transition window: 30 min → Window starts at 4:30 PM
+   * - If current time is 8:45 AM → Shift A applies
+   * - If current time is 4:45 PM → Shift B applies
    */
   const determineApplicableShift = (shifts: EmployeeShiftWithDetails[]): Shift | null => {
     if (shifts.length === 0) return null;
@@ -122,54 +129,66 @@ export function useAttendance() {
     const now = new Date();
     const currentMinutes = now.getHours() * 60 + now.getMinutes();
 
-    // Sort by priority
-    const sortedShifts = [...shifts].sort((a, b) => a.priority - b.priority);
-
-    // Convert each shift's times to minutes from midnight
-    const shiftsWithMinutes = sortedShifts.map((es) => {
+    // Convert each shift's times to minutes from midnight and calculate windows
+    const shiftsWithWindows = shifts.map((es) => {
       const [startHours, startMinutes] = es.shifts.start_time.split(':').map(Number);
       const startTotalMinutes = startHours * 60 + startMinutes;
       const transitionWindow = es.shifts.transition_window_minutes || 30;
-      const windowStart = startTotalMinutes - transitionWindow;
+      
+      // Window start is when this shift becomes active (before its official start)
+      let windowStart = startTotalMinutes - transitionWindow;
+      // Handle midnight wrap (negative becomes previous day)
+      if (windowStart < 0) windowStart += 1440;
       
       return {
-        ...es,
+        employeeShift: es,
+        shift: es.shifts,
         startMinutes: startTotalMinutes,
-        windowStart: windowStart < 0 ? windowStart + 1440 : windowStart, // Handle midnight wrap
+        windowStart,
+        transitionWindow,
+        priority: es.priority,
       };
     });
 
-    // Find the shift whose window the current time falls into
-    // Starting from highest priority and checking if we're in their window
-    for (let i = 0; i < shiftsWithMinutes.length; i++) {
-      const current = shiftsWithMinutes[i];
-      const next = shiftsWithMinutes[i + 1];
+    // Sort by window start time to determine order of shift windows throughout the day
+    const sortedByWindowStart = [...shiftsWithWindows].sort((a, b) => a.windowStart - b.windowStart);
 
-      // Calculate the end of this shift's window (start of next shift's window, or end of day)
+    // Find which shift window the current time falls into
+    for (let i = 0; i < sortedByWindowStart.length; i++) {
+      const current = sortedByWindowStart[i];
+      const next = sortedByWindowStart[(i + 1) % sortedByWindowStart.length];
+      
       let windowEnd: number;
-      if (next) {
+      
+      // Window ends when the next shift's window starts
+      if (i < sortedByWindowStart.length - 1) {
         windowEnd = next.windowStart;
       } else {
-        // Last shift - window extends until the first shift's window of next day
-        windowEnd = shiftsWithMinutes[0].windowStart + 1440;
+        // Last shift window wraps to next day (first shift's window start)
+        windowEnd = sortedByWindowStart[0].windowStart;
+        // If the end is before the start, we're wrapping past midnight
+        if (windowEnd <= current.windowStart) {
+          windowEnd += 1440;
+        }
       }
 
-      // Check if current time falls within this shift's window
-      // Handle midnight wrap for shifts that span midnight
-      if (current.windowStart <= currentMinutes && currentMinutes < windowEnd) {
-        return current.shifts;
-      }
-      
-      // Handle case where window wraps around midnight
-      if (current.windowStart > windowEnd) {
-        if (currentMinutes >= current.windowStart || currentMinutes < windowEnd) {
-          return current.shifts;
+      // Check if current time falls within this window
+      // Normal case: windowStart <= current < windowEnd
+      if (current.windowStart <= windowEnd) {
+        if (currentMinutes >= current.windowStart && currentMinutes < windowEnd) {
+          return current.shift;
+        }
+      } else {
+        // Wrap around midnight case
+        if (currentMinutes >= current.windowStart || currentMinutes < (windowEnd % 1440)) {
+          return current.shift;
         }
       }
     }
 
-    // Default to the first priority shift if no window matches
-    return sortedShifts[0].shifts;
+    // Fallback: use the shift with highest priority (lowest number)
+    const byPriority = [...shifts].sort((a, b) => a.priority - b.priority);
+    return byPriority[0].shifts;
   };
 
   const determineStatus = (): AttendanceStatus => {
