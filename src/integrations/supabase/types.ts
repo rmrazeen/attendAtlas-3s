@@ -109,6 +109,45 @@ export type Database = {
         }
         Relationships: []
       }
+      employee_shifts: {
+        Row: {
+          created_at: string
+          employee_id: string
+          id: string
+          priority: number
+          shift_id: string
+        }
+        Insert: {
+          created_at?: string
+          employee_id: string
+          id?: string
+          priority?: number
+          shift_id: string
+        }
+        Update: {
+          created_at?: string
+          employee_id?: string
+          id?: string
+          priority?: number
+          shift_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employee_shifts_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_shifts_shift_id_fkey"
+            columns: ["shift_id"]
+            isOneToOne: false
+            referencedRelation: "shifts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       feature_permissions: {
         Row: {
           created_at: string
@@ -303,6 +342,7 @@ export type Database = {
           late_threshold_minutes: number
           name: string
           start_time: string
+          transition_window_minutes: number
           updated_at: string
         }
         Insert: {
@@ -314,6 +354,7 @@ export type Database = {
           late_threshold_minutes?: number
           name: string
           start_time: string
+          transition_window_minutes?: number
           updated_at?: string
         }
         Update: {
@@ -325,6 +366,7 @@ export type Database = {
           late_threshold_minutes?: number
           name?: string
           start_time?: string
+          transition_window_minutes?: number
           updated_at?: string
         }
         Relationships: []

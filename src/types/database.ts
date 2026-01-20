@@ -27,9 +27,18 @@ export interface Shift {
   end_time: string;
   late_threshold_minutes: number;
   early_leave_threshold_minutes: number;
+  transition_window_minutes: number;
   is_active: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export interface EmployeeShift {
+  id: string;
+  employee_id: string;
+  shift_id: string;
+  priority: number;
+  created_at: string;
 }
 
 export interface FeaturePermission {

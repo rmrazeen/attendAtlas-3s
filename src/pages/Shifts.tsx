@@ -32,6 +32,7 @@ const ShiftsPage = () => {
   const [startTime, setStartTime] = useState('09:00');
   const [endTime, setEndTime] = useState('18:00');
   const [lateThreshold, setLateThreshold] = useState(15);
+  const [transitionWindow, setTransitionWindow] = useState(30);
   const [earlyLeaveThreshold, setEarlyLeaveThreshold] = useState(15);
 
   const fetchShifts = async () => {
@@ -60,6 +61,7 @@ const ShiftsPage = () => {
     setEndTime('18:00');
     setLateThreshold(15);
     setEarlyLeaveThreshold(15);
+    setTransitionWindow(30);
     setEditingShift(null);
   };
 
@@ -71,6 +73,7 @@ const ShiftsPage = () => {
       setEndTime(shift.end_time.substring(0, 5));
       setLateThreshold(shift.late_threshold_minutes);
       setEarlyLeaveThreshold(shift.early_leave_threshold_minutes);
+      setTransitionWindow(shift.transition_window_minutes);
     } else {
       resetForm();
     }
@@ -98,6 +101,7 @@ const ShiftsPage = () => {
             end_time: endTime,
             late_threshold_minutes: lateThreshold,
             early_leave_threshold_minutes: earlyLeaveThreshold,
+            transition_window_minutes: transitionWindow,
           })
           .eq('id', editingShift.id);
 
@@ -114,6 +118,7 @@ const ShiftsPage = () => {
           end_time: endTime,
           late_threshold_minutes: lateThreshold,
           early_leave_threshold_minutes: earlyLeaveThreshold,
+          transition_window_minutes: transitionWindow,
         });
 
         if (error) throw error;
@@ -226,7 +231,7 @@ const ShiftsPage = () => {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="early-leave">Early Leave Threshold (min)</Label>
+                  <Label htmlFor="early-leave">Early Leave (min)</Label>
                   <Input
                     id="early-leave"
                     type="number"
@@ -235,6 +240,19 @@ const ShiftsPage = () => {
                     onChange={(e) => setEarlyLeaveThreshold(parseInt(e.target.value) || 0)}
                   />
                 </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="transition-window">Transition Window (minutes)</Label>
+                <p className="text-xs text-muted-foreground">
+                  Time before shift starts where early check-ins count for this shift instead of being late for the previous one.
+                </p>
+                <Input
+                  id="transition-window"
+                  type="number"
+                  min={0}
+                  value={transitionWindow}
+                  onChange={(e) => setTransitionWindow(parseInt(e.target.value) || 0)}
+                />
               </div>
             </div>
             <DialogFooter>
@@ -273,6 +291,7 @@ const ShiftsPage = () => {
                   <TableHead>End Time</TableHead>
                   <TableHead>Late Threshold</TableHead>
                   <TableHead>Early Leave</TableHead>
+                  <TableHead>Transition Window</TableHead>
                   <TableHead>Actions</TableHead>
                 </TableRow>
               </TableHeader>
@@ -284,6 +303,7 @@ const ShiftsPage = () => {
                     <TableCell>{formatTime24to12(shift.end_time)}</TableCell>
                     <TableCell>{shift.late_threshold_minutes} min</TableCell>
                     <TableCell>{shift.early_leave_threshold_minutes} min</TableCell>
+                    <TableCell>{shift.transition_window_minutes} min</TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <Button
