@@ -100,6 +100,8 @@ export interface ReconciliationRequest {
   reason: string;
   status: ReconciliationStatus;
   admin_note: string | null;
+  check_in_time: string | null;
+  check_out_time: string | null;
   created_at: string;
   updated_at: string;
 }

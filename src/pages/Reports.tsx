@@ -199,10 +199,14 @@ const ReportsPage = () => {
     }
   };
 
-  const getLocationName = (lat: number | null, lng: number | null) => {
-    if (!lat || !lng) return '-';
-    const key = `${lat},${lng}`;
-    return locationNames[key] || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+  const getLocationName = (record: AttendanceWithProfile) => {
+    // Check if this is a reconciled attendance (no location data but has reconciliation_note)
+    if (record.reconciliation_note) {
+      return 'Reconciled';
+    }
+    if (!record.latitude || !record.longitude) return '-';
+    const key = `${record.latitude},${record.longitude}`;
+    return locationNames[key] || `${record.latitude.toFixed(4)}, ${record.longitude.toFixed(4)}`;
   };
 
   const exportAttendanceToExcel = () => {
@@ -213,7 +217,7 @@ const ReportsPage = () => {
       'Check In': formatDateTime12hr(record.check_in),
       'Check Out': record.check_out ? formatDateTime12hr(record.check_out) : 'Not checked out',
       'Status': record.status === 'late' ? 'Late' : 'Present',
-      'Location': getLocationName(record.latitude, record.longitude),
+      'Location': getLocationName(record),
     }));
 
     const ws = XLSX.utils.json_to_sheet(data);
@@ -491,7 +495,7 @@ const ReportsPage = () => {
                           </span>
                         </TableCell>
                         <TableCell className="max-w-xs truncate">
-                          {getLocationName(record.latitude, record.longitude)}
+                          {getLocationName(record)}
                         </TableCell>
                       </TableRow>
                     ))}
