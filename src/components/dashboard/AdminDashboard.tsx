@@ -143,48 +143,70 @@ export function AdminDashboard() {
         // Fetch recent activity
         const activities: RecentActivity[] = [];
 
-        // Recent check-ins
+        // Recent check-ins - fetch attendance with user_id
         const { data: recentCheckIns } = await supabase
           .from('attendance')
-          .select('id, check_in, check_out, profiles(full_name)')
+          .select('id, check_in, check_out, user_id')
           .order('check_in', { ascending: false })
           .limit(5);
 
-        recentCheckIns?.forEach((record: any) => {
-          activities.push({
-            id: `checkin-${record.id}`,
-            type: 'check_in',
-            userName: record.profiles?.full_name || 'Unknown',
-            time: format(new Date(record.check_in), 'hh:mm a'),
-            detail: 'Checked in',
-          });
-          if (record.check_out) {
-            activities.push({
-              id: `checkout-${record.id}`,
-              type: 'check_out',
-              userName: record.profiles?.full_name || 'Unknown',
-              time: format(new Date(record.check_out), 'hh:mm a'),
-              detail: 'Checked out',
-            });
-          }
-        });
+        // Get user profiles for attendance records
+        if (recentCheckIns && recentCheckIns.length > 0) {
+          const userIds = [...new Set(recentCheckIns.map(r => r.user_id))];
+          const { data: profilesData } = await supabase
+            .from('profiles')
+            .select('id, full_name')
+            .in('id', userIds);
+          
+          const profilesMap = new Map(profilesData?.map(p => [p.id, p.full_name]) || []);
 
-        // Recent leave requests
+          recentCheckIns.forEach((record) => {
+            const userName = profilesMap.get(record.user_id) || 'Unknown';
+            activities.push({
+              id: `checkin-${record.id}`,
+              type: 'check_in',
+              userName,
+              time: format(new Date(record.check_in), 'hh:mm a'),
+              detail: 'Checked in',
+            });
+            if (record.check_out) {
+              activities.push({
+                id: `checkout-${record.id}`,
+                type: 'check_out',
+                userName,
+                time: format(new Date(record.check_out), 'hh:mm a'),
+                detail: 'Checked out',
+              });
+            }
+          });
+        }
+
+        // Recent leave requests - fetch leaves with user_id
         const { data: recentLeaves } = await supabase
           .from('leaves')
-          .select('id, created_at, status, profiles(full_name)')
+          .select('id, created_at, status, user_id')
           .order('created_at', { ascending: false })
           .limit(3);
 
-        recentLeaves?.forEach((leave: any) => {
-          activities.push({
-            id: `leave-${leave.id}`,
-            type: 'leave',
-            userName: leave.profiles?.full_name || 'Unknown',
-            time: format(new Date(leave.created_at), 'hh:mm a'),
-            detail: `Leave request (${leave.status})`,
+        if (recentLeaves && recentLeaves.length > 0) {
+          const leaveUserIds = [...new Set(recentLeaves.map(l => l.user_id))];
+          const { data: leaveProfilesData } = await supabase
+            .from('profiles')
+            .select('id, full_name')
+            .in('id', leaveUserIds);
+          
+          const leaveProfilesMap = new Map(leaveProfilesData?.map(p => [p.id, p.full_name]) || []);
+
+          recentLeaves.forEach((leave) => {
+            activities.push({
+              id: `leave-${leave.id}`,
+              type: 'leave',
+              userName: leaveProfilesMap.get(leave.user_id) || 'Unknown',
+              time: format(new Date(leave.created_at), 'hh:mm a'),
+              detail: `Leave request (${leave.status})`,
+            });
           });
-        });
+        }
 
         // Sort by time and take top 8
         setRecentActivity(activities.slice(0, 8));
