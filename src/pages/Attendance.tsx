@@ -12,12 +12,31 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { format } from 'date-fns';
-import { Search, Pencil, Archive, ArchiveRestore } from 'lucide-react';
+import { Search, Pencil, Archive, ArchiveRestore, MapPin } from 'lucide-react';
 import type { Attendance, Profile } from '@/types/database';
 
 interface AttendanceWithProfile extends Attendance {
   profiles?: Profile;
 }
+
+// Reverse geocode to get place name from lat/long
+const getPlaceName = async (lat: number, lng: number): Promise<string> => {
+  try {
+    const response = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`,
+      { headers: { 'User-Agent': 'AttendAtlas/1.0' } }
+    );
+    const data = await response.json();
+    if (data.display_name) {
+      // Return a shorter version
+      const parts = data.display_name.split(',');
+      return parts.slice(0, 3).join(',').trim();
+    }
+    return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+  } catch {
+    return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+  }
+};
 
 const AttendancePage = () => {
   const { user, isAdmin } = useAuth();
@@ -28,6 +47,7 @@ const AttendancePage = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [activeTab, setActiveTab] = useState('active');
+  const [locationNames, setLocationNames] = useState<Record<string, string>>({});
 
   // Edit dialog state
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
@@ -89,6 +109,19 @@ const AttendancePage = () => {
 
       setAttendance(activeWithProfiles);
       setArchivedAttendance(archivedWithProfiles);
+
+      // Fetch location names for attendance records with coordinates
+      const allRecords = [...activeWithProfiles, ...archivedWithProfiles];
+      const locNames: Record<string, string> = {};
+      for (const record of allRecords) {
+        if (record.latitude && record.longitude) {
+          const key = `${record.latitude},${record.longitude}`;
+          if (!locNames[key]) {
+            locNames[key] = await getPlaceName(record.latitude, record.longitude);
+          }
+        }
+      }
+      setLocationNames(locNames);
     } catch (error) {
       console.error('Error fetching attendance:', error);
     } finally {
@@ -194,6 +227,16 @@ const AttendancePage = () => {
     }
   };
 
+  const getLocationName = (record: AttendanceWithProfile) => {
+    // Check if this is a reconciled attendance (no location data but has reconciliation_note)
+    if (record.reconciliation_note) {
+      return 'Reconciled';
+    }
+    if (!record.latitude || !record.longitude) return '-';
+    const key = `${record.latitude},${record.longitude}`;
+    return locationNames[key] || `${record.latitude.toFixed(4)}, ${record.longitude.toFixed(4)}`;
+  };
+
   const renderTable = (records: AttendanceWithProfile[], isArchived = false) => (
     <Table>
       <TableHeader>
@@ -203,6 +246,7 @@ const AttendancePage = () => {
           <TableHead>Check In</TableHead>
           <TableHead>Check Out</TableHead>
           <TableHead>Status</TableHead>
+          <TableHead>Location</TableHead>
           {isAdmin && <TableHead className="text-right">Actions</TableHead>}
         </TableRow>
       </TableHeader>
@@ -226,6 +270,14 @@ const AttendancePage = () => {
               ) : (
                 <Badge className="bg-success text-success-foreground">Present</Badge>
               )}
+            </TableCell>
+            <TableCell>
+              <div className="flex items-center gap-1 text-sm">
+                <MapPin className="h-3 w-3 text-muted-foreground" />
+                <span className="max-w-[200px] truncate" title={getLocationName(record)}>
+                  {getLocationName(record)}
+                </span>
+              </div>
             </TableCell>
             {isAdmin && (
               <TableCell className="text-right">

@@ -52,11 +52,24 @@ export function AdminDashboard() {
         const startOfToday = startOfDay(today);
         const endOfToday = endOfDay(today);
 
-        // Fetch total employees (non-admin)
-        const { count: totalEmployees } = await supabase
+        // Fetch total employees (non-admin) - use a simpler query
+        const { data: allProfiles } = await supabase
           .from('profiles')
-          .select('*, user_roles!inner(*)', { count: 'exact', head: true })
-          .neq('user_roles.role', 'admin');
+          .select('id');
+
+        // Fetch all roles
+        const { data: allRoles } = await supabase
+          .from('user_roles')
+          .select('user_id, role');
+
+        // Filter out admin users
+        const adminUserIds = (allRoles || [])
+          .filter(r => r.role === 'admin')
+          .map(r => r.user_id);
+        
+        const totalEmployees = (allProfiles || []).filter(
+          p => !adminUserIds.includes(p.id)
+        ).length;
 
         // Fetch today's attendance (excluding archived)
         const { data: attendanceData } = await supabase
@@ -79,7 +92,7 @@ export function AdminDashboard() {
         }
 
         // Calculate attendance percentage
-        const attendancePercentage = totalEmployees && totalEmployees > 0
+        const attendancePercentage = totalEmployees > 0
           ? Math.round((totalPresent / totalEmployees) * 100)
           : 0;
 
@@ -100,7 +113,7 @@ export function AdminDashboard() {
           lateArrivals,
           pendingLeaves: pendingLeaves || 0,
           pendingReconciliations: pendingReconciliations || 0,
-          totalEmployees: totalEmployees || 0,
+          totalEmployees,
           attendancePercentage,
           avgCheckInTime,
         });

@@ -408,8 +408,12 @@ const EmployeesPage = () => {
                   placeholder="john@company.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  disabled={!!editingEmployee}
                 />
+                {editingEmployee && (
+                  <p className="text-xs text-muted-foreground">
+                    Note: Changing email will update the profile. The user's login email remains unchanged.
+                  </p>
+                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="password">{editingEmployee ? 'New Password (leave blank to keep current)' : 'Password *'}</Label>
@@ -426,7 +430,7 @@ const EmployeesPage = () => {
               <div className="space-y-3">
                 <Label>Assigned Shifts</Label>
                 <p className="text-xs text-muted-foreground">
-                  Select multiple shifts for rostering employees. Priority determines which shift applies during check-in.
+                  Select multiple shifts for rostering employees. The system uses transition windows and current time to determine the active shift.
                 </p>
                 <div className="space-y-2 border rounded-md p-3">
                   {shifts.map((shift) => {
