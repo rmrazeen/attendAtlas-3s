@@ -241,59 +241,36 @@ const EmployeesPage = () => {
           description: 'Employee details have been updated.',
         });
       } else {
-        // Create new user via Supabase Auth - store current session first
-        const { data: currentSession } = await supabase.auth.getSession();
-        
-        const { data: authData, error: authError } = await supabase.auth.signUp({
-          email: email.trim(),
-          password: password,
-          options: {
-            data: {
-              full_name: fullName.trim(),
-            },
-          },
-        });
+        // Create new user via edge function to avoid session switching
+        const { data: sessionData } = await supabase.auth.getSession();
+        const accessToken = sessionData.session?.access_token;
 
-        if (authError) throw authError;
-
-        // Restore the admin session to prevent redirect
-        if (currentSession?.session) {
-          await supabase.auth.setSession(currentSession.session);
+        if (!accessToken) {
+          throw new Error('No active session');
         }
 
-        if (authData.user) {
-          // Update profile with primary shift
-          const primaryShiftId = selectedShifts.length > 0 
-            ? selectedShifts.sort((a, b) => a.priority - b.priority)[0].shiftId 
-            : null;
-
-          await supabase
-            .from('profiles')
-            .update({
-              shift_id: primaryShiftId,
-            })
-            .eq('id', authData.user.id);
-
-          // Insert employee_shifts
-          if (selectedShifts.length > 0) {
-            await supabase
-              .from('employee_shifts')
-              .insert(
-                selectedShifts.map(s => ({
-                  employee_id: authData.user!.id,
-                  shift_id: s.shiftId,
-                  priority: s.priority,
-                }))
-              );
+        const response = await fetch(
+          `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-create-user`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${accessToken}`,
+            },
+            body: JSON.stringify({
+              email: email.trim(),
+              password: password,
+              fullName: fullName.trim(),
+              role: role,
+              shifts: selectedShifts,
+            }),
           }
+        );
 
-          // Update role if not employee
-          if (role === 'admin') {
-            await supabase
-              .from('user_roles')
-              .update({ role: 'admin' })
-              .eq('user_id', authData.user.id);
-          }
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(result.error || 'Failed to create user');
         }
 
         toast({

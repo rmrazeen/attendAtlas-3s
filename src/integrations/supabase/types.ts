@@ -79,6 +79,7 @@ export type Database = {
           check_out: string | null
           created_at: string
           id: string
+          is_archived: boolean
           latitude: number | null
           longitude: number | null
           reconciliation_note: string | null
@@ -90,6 +91,7 @@ export type Database = {
           check_out?: string | null
           created_at?: string
           id?: string
+          is_archived?: boolean
           latitude?: number | null
           longitude?: number | null
           reconciliation_note?: string | null
@@ -101,6 +103,7 @@ export type Database = {
           check_out?: string | null
           created_at?: string
           id?: string
+          is_archived?: boolean
           latitude?: number | null
           longitude?: number | null
           reconciliation_note?: string | null
